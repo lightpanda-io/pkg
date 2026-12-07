@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-VERSION="${LIGHTPANDA_VERSION:-nightly}"
+VERSION="${LIGHTPANDA_VERSION:-latest}"
 INSTALL_DIR="${LIGHTPANDA_DIR:-$HOME/.local/bin}"
 BINARY_NAME="lightpanda"
 
