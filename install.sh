@@ -14,7 +14,6 @@ if [[ $# = 1 ]]; then
 fi
 
 echo "=== Lightpanda Setup ==="
-echo "Download version: $VERSION"
 echo "Install directory: $INSTALL_DIR"
 
 # Detect OS and architecture
@@ -25,10 +24,10 @@ case "$OS" in
     Linux)
         case "$ARCH" in
             x86_64)
-                DOWNLOAD_URL="https://github.com/lightpanda-io/browser/releases/download/$VERSION/lightpanda-x86_64-linux"
+                ASSET_NAME="lightpanda-x86_64-linux"
                 ;;
             aarch64|arm64)
-                DOWNLOAD_URL="https://github.com/lightpanda-io/browser/releases/download/$VERSION/lightpanda-aarch64-linux"
+                ASSET_NAME="lightpanda-aarch64-linux"
                 ;;
             *)
                 echo "ERROR: Unsupported architecture: $ARCH"
@@ -39,10 +38,10 @@ case "$OS" in
     Darwin)
         case "$ARCH" in
             x86_64)
-                DOWNLOAD_URL="https://github.com/lightpanda-io/browser/releases/download/$VERSION/lightpanda-x86_64-macos"
+                ASSET_NAME="lightpanda-x86_64-macos"
                 ;;
             arm64|aarch64)
-                DOWNLOAD_URL="https://github.com/lightpanda-io/browser/releases/download/$VERSION/lightpanda-aarch64-macos"
+                ASSET_NAME="lightpanda-aarch64-macos"
                 ;;
             *)
                 echo "ERROR: Unsupported architecture: $ARCH"
@@ -58,7 +57,6 @@ case "$OS" in
 esac
 
 echo "Detected: $OS $ARCH"
-echo "Download URL: $DOWNLOAD_URL"
 
 # Check for required tools
 if ! command -v curl &> /dev/null; then
@@ -79,14 +77,45 @@ fi
 # Create install directory
 mkdir -p "$INSTALL_DIR"
 
-# Determine asset name from URL
-ASSET_NAME="${DOWNLOAD_URL##*/}"
+# Fetch the release from the GitHub API: "latest" is the latest stable release
+if [ "$VERSION" = "latest" ]; then
+    RELEASE_NAME="the latest release"
+    RELEASE_URL="https://api.github.com/repos/lightpanda-io/browser/releases/latest"
+else
+    RELEASE_NAME="release $VERSION"
+    RELEASE_URL="https://api.github.com/repos/lightpanda-io/browser/releases/tags/$VERSION"
+fi
+echo "Fetching $RELEASE_NAME from the GitHub API..."
+RESPONSE=$(curl -sL -w '\n%{http_code}' "$RELEASE_URL") \
+    || { echo "ERROR: Could not reach the GitHub API. Check your network connection."; exit 1; }
+HTTP_CODE="${RESPONSE##*$'\n'}"
+RELEASE_JSON="${RESPONSE%$'\n'*}"
+case "$HTTP_CODE" in
+    200)
+        ;;
+    404)
+        echo "ERROR: Could not find $RELEASE_NAME."
+        echo "Pass \"latest\", \"nightly\" or a tag from https://github.com/lightpanda-io/browser/releases (e.g. \"1.0.7\")."
+        exit 1
+        ;;
+    403|429)
+        echo "ERROR: The GitHub API refused the request (HTTP $HTTP_CODE), most likely its rate limit of 60 requests per hour. Retry later."
+        exit 1
+        ;;
+    *)
+        echo "ERROR: Could not fetch $RELEASE_NAME from the GitHub API (HTTP $HTTP_CODE)."
+        exit 1
+        ;;
+esac
 
-# Fetch expected SHA256 digest from GitHub release API
-echo "Fetching expected checksum from GitHub API..."
-EXPECTED_DIGEST=$(curl --fail -sL "https://api.github.com/repos/lightpanda-io/browser/releases/tags/$VERSION" \
-    | jq -r --arg name "$ASSET_NAME" '.assets[] | select(.name == $name) | .digest') \
-    || exit 1
+VERSION=$(jq -r '.tag_name' <<< "$RELEASE_JSON" 2>/dev/null) \
+    || { echo "ERROR: The GitHub API sent an unexpected response. A Wi-Fi login page or a proxy may be intercepting requests."; exit 1; }
+DOWNLOAD_URL="https://github.com/lightpanda-io/browser/releases/download/$VERSION/$ASSET_NAME"
+echo "Download version: $VERSION"
+echo "Download URL: $DOWNLOAD_URL"
+
+# Expected SHA256 digest of the asset
+EXPECTED_DIGEST=$(jq -r --arg name "$ASSET_NAME" '.assets[] | select(.name == $name) | .digest' <<< "$RELEASE_JSON")
 
 if [ -z "$EXPECTED_DIGEST" ] || [ "$EXPECTED_DIGEST" = "null" ]; then
     echo "ERROR: Could not retrieve checksum for $ASSET_NAME from GitHub API."
