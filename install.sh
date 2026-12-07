@@ -160,7 +160,7 @@ fi
 # Test installation
 echo ""
 echo "Testing Lightpanda..."
-if "$INSTALL_DIR/$BINARY_NAME" --version 2>/dev/null || "$INSTALL_DIR/$BINARY_NAME" --help 2>/dev/null | head -1; then
+if "$INSTALL_DIR/$BINARY_NAME" version 2>/dev/null || "$INSTALL_DIR/$BINARY_NAME" --help 2>/dev/null | head -1; then
     echo "Lightpanda installed successfully!"
 else
     echo "Binary installed at: $INSTALL_DIR/$BINARY_NAME"
