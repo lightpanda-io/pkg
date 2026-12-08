@@ -6,7 +6,8 @@ INSTALL_DIR="${LIGHTPANDA_DIR:-$HOME/.local/bin}"
 BINARY_NAME="lightpanda"
 
 if [[ $# -gt 1 ]]; then
-    error 'Too many arguments, only a specific tag of lightpanda to install is allowed. (e.g. "v0.2.5")'
+    echo 'ERROR: Too many arguments. Pass one version: "latest", "nightly" or a release tag (e.g. "1.0.7").'
+    exit 1
 fi
 
 if [[ $# = 1 ]]; then
