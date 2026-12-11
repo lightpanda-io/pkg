@@ -127,28 +127,42 @@ fi
 EXPECTED_SHA256="${EXPECTED_DIGEST#sha256:}"
 echo "Expected SHA256: $EXPECTED_SHA256"
 
-# Download binary
+# Download binary to a temp file, so a failed download keeps the existing binary
+TMP_FILE="$INSTALL_DIR/$BINARY_NAME.tmp"
 echo "Downloading Lightpanda..."
-curl -s --fail -L -o "$INSTALL_DIR/$BINARY_NAME" "$DOWNLOAD_URL" || exit 1
+curl -s --fail -L -o "$TMP_FILE" "$DOWNLOAD_URL" \
+    || { rm -f "$TMP_FILE"; echo "ERROR: Could not download $DOWNLOAD_URL"; exit 1; }
 
 # Verify checksum
 echo "Verifying checksum..."
 if command -v sha256sum &> /dev/null; then
-    ACTUAL_SHA256=$(sha256sum "$INSTALL_DIR/$BINARY_NAME" | awk '{print $1}')
+    ACTUAL_SHA256=$(sha256sum "$TMP_FILE" | awk '{print $1}')
 else
-    ACTUAL_SHA256=$(shasum -a 256 "$INSTALL_DIR/$BINARY_NAME" | awk '{print $1}')
+    ACTUAL_SHA256=$(shasum -a 256 "$TMP_FILE" | awk '{print $1}')
 fi
 
 if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
     echo "ERROR: Checksum verification FAILED!"
     echo "  Expected: $EXPECTED_SHA256"
     echo "  Actual:   $ACTUAL_SHA256"
-    rm -f "$INSTALL_DIR/$BINARY_NAME"
+    rm -f "$TMP_FILE"
     exit 1
 fi
 
 echo "Checksum verified OK."
-chmod a+x "$INSTALL_DIR/$BINARY_NAME"
+chmod a+x "$TMP_FILE"
+# Replace with mv rather than writing in place, which fails if lightpanda is running:
+# macOS then kills the new binary (Killed: 9) and Linux refuses the write (Text file busy)
+mv -f "$TMP_FILE" "$INSTALL_DIR/$BINARY_NAME"
+
+# Running processes keep the old binary until they restart. Match the process name:
+# a lightpanda started from the PATH has no directory in its command line
+RUNNING_PIDS=$(pgrep -x "$BINARY_NAME" | paste -sd, - || true)
+if [ -n "$RUNNING_PIDS" ]; then
+    echo ""
+    echo "WARNING: lightpanda processes are running; restart them to use the new version:"
+    ps -o pid=,args= -p "$RUNNING_PIDS"
+fi
 
 # Check if install directory is in PATH
 if [[ ":$PATH:" != *":$INSTALL_DIR:"* ]]; then
@@ -170,8 +184,5 @@ fi
 echo ""
 echo "=== Setup Complete ==="
 echo "Binary location: $INSTALL_DIR/$BINARY_NAME"
-echo ""
-echo "Manually add the directory to ~/.bashrc (or similar):"
-echo "export PATH=\"$INSTALL_DIR:\$PATH\""
 echo ""
 echo "Run with: lightpanda serve --host 127.0.0.1 --port 9222"
